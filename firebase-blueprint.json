@@ -1,0 +1,242 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Profil privé et préférences de confidentialité de l'utilisateur authentifié.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Identifiant Firebase Auth unique de l'utilisateur.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Nom affiché de l'utilisateur.",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Adresse e-mail vérifiée du compte.",
+          "minLength": 3,
+          "maxLength": 180
+        },
+        "photoURL": {
+          "type": "string",
+          "description": "URL de photo de profil optionnelle.",
+          "minLength": 0,
+          "maxLength": 500
+        },
+        "maskNumbersByDefault": {
+          "type": "boolean",
+          "description": "Masquer partiellement les numéros de téléphone à l'affichage."
+        },
+        "defaultCountry": {
+          "type": "string",
+          "description": "Code pays ISO-2 par défaut pour les numéros locaux.",
+          "minLength": 2,
+          "maxLength": 2,
+          "pattern": "^[A-Z]{2}$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Horodatage serveur de création."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Horodatage serveur de dernière modification."
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "email",
+        "photoURL",
+        "maskNumbersByDefault",
+        "defaultCountry",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PhoneRecord": {
+      "title": "PhoneRecord",
+      "description": "Entrée de numéro de téléphone analysé avec pays détecté et genre explicitement renseigné par l'utilisateur ou une source vérifiée.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "UID du propriétaire (strictement égal à l'utilisateur connecté).",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "phoneRaw": {
+          "type": "string",
+          "description": "Numéro saisi ou extrait tel qu'il apparaît dans le document.",
+          "minLength": 3,
+          "maxLength": 40
+        },
+        "phoneNormalized": {
+          "type": "string",
+          "description": "Numéro normalisé au format E.164 utilisé pour la déduplication.",
+          "minLength": 4,
+          "maxLength": 25,
+          "pattern": "^\\+?[0-9]{4,20}$"
+        },
+        "countryCode": {
+          "type": "string",
+          "description": "Code ISO-2 du pays détecté ou UNKNOWN.",
+          "minLength": 2,
+          "maxLength": 7,
+          "pattern": "^[A-Z]{2,7}$"
+        },
+        "countryName": {
+          "type": "string",
+          "description": "Nom du pays en français.",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "dialCode": {
+          "type": "string",
+          "description": "Indicatif téléphonique international détecté.",
+          "minLength": 0,
+          "maxLength": 10,
+          "pattern": "^(\\+[0-9]{1,5})?$"
+        },
+        "gender": {
+          "type": "string",
+          "description": "Genre renseigné explicitement (jamais inféré du numéro).",
+          "enum": ["Homme", "Femme", "Non renseigné"]
+        },
+        "genderSource": {
+          "type": "string",
+          "description": "Origine déclarée de l'information de genre.",
+          "enum": ["Non renseigné", "Saisie utilisateur", "Source vérifiée"]
+        },
+        "status": {
+          "type": "string",
+          "description": "Statut de traitement de la ligne.",
+          "enum": ["Vérifié", "À vérifier", "Corrigé"]
+        },
+        "sourceType": {
+          "type": "string",
+          "description": "Canal d'origine du numéro.",
+          "enum": ["Manuel", "PDF", "Word"]
+        },
+        "sourceName": {
+          "type": "string",
+          "description": "Nom du fichier importé ou libellé de saisie manuelle.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "notes": {
+          "type": "string",
+          "description": "Remarque facultative de vérification.",
+          "minLength": 0,
+          "maxLength": 240
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Horodatage serveur de création."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Horodatage serveur de dernière mise à jour."
+        }
+      },
+      "required": [
+        "ownerId",
+        "phoneRaw",
+        "phoneNormalized",
+        "countryCode",
+        "countryName",
+        "dialCode",
+        "gender",
+        "genderSource",
+        "status",
+        "sourceType",
+        "sourceName",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ImportLog": {
+      "title": "ImportLog",
+      "description": "Historique des imports PDF et Word (métadonnées uniquement, aucun fichier brut stocké).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "UID du propriétaire.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fileName": {
+          "type": "string",
+          "description": "Nom d'origine du document traité.",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "fileType": {
+          "type": "string",
+          "description": "Type de document importé.",
+          "enum": ["PDF", "Word"]
+        },
+        "extractedCount": {
+          "type": "integer",
+          "description": "Nombre total de numéros détectés dans le document."
+        },
+        "duplicatesSkipped": {
+          "type": "integer",
+          "description": "Nombre de doublons écartés automatiquement."
+        },
+        "savedCount": {
+          "type": "integer",
+          "description": "Nombre de numéros validés et enregistrés."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Horodatage serveur de l'import."
+        }
+      },
+      "required": [
+        "ownerId",
+        "fileName",
+        "fileType",
+        "extractedCount",
+        "duplicatesSkipped",
+        "savedCount",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Profil privé et préférences de confidentialité d'un utilisateur."
+    },
+    "/users/{userId}/numbers/{numberId}": {
+      "schema": { "$ref": "#/entities/PhoneRecord" },
+      "description": "Collection privée principale des numéros de téléphone analysés appartenant à l'utilisateur."
+    },
+    "/users/{userId}/records/{recordId}": {
+      "schema": { "$ref": "#/entities/PhoneRecord" },
+      "description": "Collection privée héritée conservée pour lecture et migration transparente vers numbers."
+    },
+    "/users/{userId}/imports/{importId}": {
+      "schema": { "$ref": "#/entities/ImportLog" },
+      "description": "Journal privé des imports PDF et Word effectués par l'utilisateur."
+    }
+  }
+}

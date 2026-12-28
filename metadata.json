@@ -1,0 +1,6 @@
+{
+  "name": "Phone Number & Gender Analyzer",
+  "description": "Application SaaS professionnelle pour importer des documents PDF et Word, détecter automatiquement les pays par indicatif téléphonique, renseigner manuellement le genre et exporter vos listes en toute confidentialité.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

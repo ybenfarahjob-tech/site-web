@@ -1,0 +1,256 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Reusable Hardened Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function hasValidParentUser(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId));
+    }
+
+    function isValidUserProfile(data, expectedUid) {
+      return data.keys().hasAll([
+          'uid',
+          'displayName',
+          'email',
+          'photoURL',
+          'maskNumbersByDefault',
+          'defaultCountry',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'displayName',
+          'email',
+          'photoURL',
+          'maskNumbersByDefault',
+          'defaultCountry',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.uid is string && data.uid == expectedUid && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() <= 120
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 180
+        && data.photoURL is string && data.photoURL.size() <= 500
+        && data.maskNumbersByDefault is bool
+        && data.defaultCountry is string && data.defaultCountry.size() == 2 && data.defaultCountry.matches('^[A-Z]{2}$')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGenderConsistency(gender, genderSource) {
+      return (gender == 'Non renseigné' && genderSource == 'Non renseigné')
+        || ((gender == 'Homme' || gender == 'Femme')
+          && (genderSource == 'Saisie utilisateur' || genderSource == 'Source vérifiée'));
+    }
+
+    function isValidPhoneRecord(data, expectedOwnerId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'phoneRaw',
+          'phoneNormalized',
+          'countryCode',
+          'countryName',
+          'dialCode',
+          'gender',
+          'genderSource',
+          'status',
+          'sourceType',
+          'sourceName',
+          'notes',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'phoneRaw',
+          'phoneNormalized',
+          'countryCode',
+          'countryName',
+          'dialCode',
+          'gender',
+          'genderSource',
+          'status',
+          'sourceType',
+          'sourceName',
+          'notes',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == expectedOwnerId && isValidId(data.ownerId)
+        && data.phoneRaw is string && data.phoneRaw.size() >= 3 && data.phoneRaw.size() <= 40
+        && data.phoneNormalized is string && data.phoneNormalized.size() >= 4 && data.phoneNormalized.size() <= 25 && data.phoneNormalized.matches('^\\+?[0-9]{4,20}$')
+        && data.countryCode is string && data.countryCode.size() >= 2 && data.countryCode.size() <= 7 && data.countryCode.matches('^[A-Z]{2,7}$')
+        && data.countryName is string && data.countryName.size() >= 2 && data.countryName.size() <= 80
+        && data.dialCode is string && data.dialCode.size() <= 10 && data.dialCode.matches('^(\\+[0-9]{1,5})?$')
+        && data.gender is string && data.gender in ['Homme', 'Femme', 'Non renseigné']
+        && data.genderSource is string && data.genderSource in ['Non renseigné', 'Saisie utilisateur', 'Source vérifiée']
+        && isValidGenderConsistency(data.gender, data.genderSource)
+        && data.status is string && data.status in ['Vérifié', 'À vérifier', 'Corrigé']
+        && data.sourceType is string && data.sourceType in ['Manuel', 'PDF', 'Word']
+        && data.sourceName is string && data.sourceName.size() >= 1 && data.sourceName.size() <= 120
+        && data.notes is string && data.notes.size() <= 240
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidImportLog(data, expectedOwnerId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'fileName',
+          'fileType',
+          'extractedCount',
+          'duplicatesSkipped',
+          'savedCount',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'fileName',
+          'fileType',
+          'extractedCount',
+          'duplicatesSkipped',
+          'savedCount',
+          'createdAt'
+        ])
+        && data.ownerId is string && data.ownerId == expectedOwnerId && isValidId(data.ownerId)
+        && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 160
+        && data.fileType is string && data.fileType in ['PDF', 'Word']
+        && data.extractedCount is int && data.extractedCount >= 0 && data.extractedCount <= 5000
+        && data.duplicatesSkipped is int && data.duplicatesSkipped >= 0 && data.duplicatesSkipped <= 5000
+        && data.savedCount is int && data.savedCount >= 0 && data.savedCount <= 5000
+        && data.savedCount <= data.extractedCount
+        && data.createdAt is timestamp;
+    }
+
+    // --- Private User Profiles (PII strictly isolated to owner) ---
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'email', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['maskNumbersByDefault', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['defaultCountry', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['maskNumbersByDefault', 'defaultCountry', 'updatedAt'])
+        );
+
+      allow delete: if isValidId(userId) && isOwner(userId);
+
+      // --- Primary Private Phone Numbers Collection: users/{userId}/numbers/{numberId} ---
+      match /numbers/{numberId} {
+        allow get: if isValidId(userId) && isValidId(numberId) && isOwner(userId) && hasValidParentUser(userId);
+        // Client queries MUST include where('ownerId', '==', auth.uid) to satisfy this rule
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+
+        allow create: if isValidId(userId)
+          && isValidId(numberId)
+          && isOwner(userId)
+          && isValidPhoneRecord(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasValidParentUser(userId);
+
+        allow update: if isValidId(userId)
+          && isValidId(numberId)
+          && isOwner(userId)
+          && isValidPhoneRecord(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'phoneRaw',
+              'phoneNormalized',
+              'countryCode',
+              'countryName',
+              'dialCode',
+              'gender',
+              'genderSource',
+              'status',
+              'notes',
+              'updatedAt'
+            ])
+            || incoming().diff(existing()).affectedKeys().hasOnly([
+              'gender',
+              'genderSource',
+              'status',
+              'updatedAt'
+            ])
+            || incoming().diff(existing()).affectedKeys().hasOnly([
+              'status',
+              'updatedAt'
+            ])
+          )
+          && hasValidParentUser(userId);
+
+        allow delete: if isValidId(userId) && isValidId(numberId) && isOwner(userId) && hasValidParentUser(userId);
+      }
+
+      // --- Legacy Phone Records Collection (read/migrate/delete only to preserve existing data) ---
+      match /records/{recordId} {
+        allow get: if isValidId(userId) && isValidId(recordId) && isOwner(userId) && hasValidParentUser(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if false;
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(recordId) && isOwner(userId) && hasValidParentUser(userId);
+      }
+
+      // --- Private Import Logs (append-only metadata, deletable by owner) ---
+      match /imports/{importId} {
+        allow get: if isValidId(userId) && isValidId(importId) && isOwner(userId) && hasValidParentUser(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+
+        allow create: if isValidId(userId)
+          && isValidId(importId)
+          && isOwner(userId)
+          && isValidImportLog(incoming(), userId)
+          && incoming().createdAt == request.time
+          && hasValidParentUser(userId);
+
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(importId) && isOwner(userId) && hasValidParentUser(userId);
+      }
+    }
+  }
+}
