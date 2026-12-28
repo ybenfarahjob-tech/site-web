@@ -1,7 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { Menu, Moon, Sun, Eye, EyeOff, AlertCircle } from 'lucide-react';
-import { auth, logOut } from './lib/firebase.ts';
+import {
+  auth,
+  consumeGoogleRedirectResult,
+  getFirebaseAuthErrorDetail,
+  logOut,
+  type AuthErrorDetail,
+} from './lib/firebase.ts';
 import {
   createPhoneRecord,
   deleteAllUserData,
@@ -66,6 +72,7 @@ function WorkspaceApp() {
   const [seeding, setSeeding] = useState(false);
   const [maskNumbers, setMaskNumbers] = useState(false);
   const [globalError, setGlobalError] = useState<string | null>(null);
+  const [authRedirectError, setAuthRedirectError] = useState<AuthErrorDetail | null>(null);
 
   // Sync Tailwind v4 `.dark` class on <html>
   useEffect(() => {
@@ -77,13 +84,26 @@ function WorkspaceApp() {
     }
   }, [isDark]);
 
-  // Listen to Firebase Auth state
+  // Resolve pending redirect sign-in (if any) and listen to Firebase Auth state
   useEffect(() => {
+    let active = true;
+    consumeGoogleRedirectResult().catch((err) => {
+      console.error('Erreur lors du retour de redirection Google:', err);
+      if (active) {
+        setAuthRedirectError(getFirebaseAuthErrorDetail(err));
+      }
+    });
     const unsubscribe = onAuthStateChanged(auth, (user) => {
       setFirebaseUser(user);
+      if (user) {
+        setAuthRedirectError(null);
+      }
       setAuthReady(true);
     });
-    return unsubscribe;
+    return () => {
+      active = false;
+      unsubscribe();
+    };
   }, []);
 
   const refreshData = useCallback(async (uid: string) => {
@@ -262,7 +282,13 @@ function WorkspaceApp() {
   }
 
   if (!firebaseUser) {
-    return <AuthGate isDark={isDark} onToggleTheme={handleToggleTheme} />;
+    return (
+      <AuthGate
+        isDark={isDark}
+        onToggleTheme={handleToggleTheme}
+        initialAuthError={authRedirectError}
+      />
+    );
   }
 
   const effectiveProfile: UserProfile = profile || {

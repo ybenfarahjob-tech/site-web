@@ -1,25 +1,52 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Lock, FileSearch, ShieldCheck, Moon, Sun, ArrowRight } from 'lucide-react';
-import { signInWithGoogle } from '../lib/firebase.ts';
+import {
+  getFirebaseAuthErrorDetail,
+  signInWithGoogle,
+  signInWithGoogleRedirect,
+  type AuthErrorDetail,
+} from '../lib/firebase.ts';
 
 interface AuthGateProps {
   isDark: boolean;
   onToggleTheme: () => void;
+  initialAuthError?: AuthErrorDetail | null;
 }
 
-export function AuthGate({ isDark, onToggleTheme }: AuthGateProps) {
+export function AuthGate({ isDark, onToggleTheme, initialAuthError = null }: AuthGateProps) {
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [errorDetail, setErrorDetail] = useState<AuthErrorDetail | null>(initialAuthError);
+
+  useEffect(() => {
+    if (initialAuthError) {
+      setErrorDetail(initialAuthError);
+    }
+  }, [initialAuthError]);
 
   const handleSignIn = async () => {
     setLoading(true);
-    setError(null);
+    setErrorDetail(null);
     try {
-      await signInWithGoogle();
+      const outcome = await signInWithGoogle();
+      if (outcome === 'redirect') {
+        return;
+      }
     } catch (err) {
       console.error('Erreur de connexion Google:', err);
-      setError('Connexion annulée ou impossible. Veuillez réessayer dans une fenêtre autorisée.');
+      setErrorDetail(getFirebaseAuthErrorDetail(err));
     } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleRedirectSignIn = async () => {
+    setLoading(true);
+    setErrorDetail(null);
+    try {
+      await signInWithGoogleRedirect();
+    } catch (err) {
+      console.error('Erreur de redirection Google:', err);
+      setErrorDetail(getFirebaseAuthErrorDetail(err));
       setLoading(false);
     }
   };
@@ -107,9 +134,22 @@ export function AuthGate({ isDark, onToggleTheme }: AuthGateProps) {
                 rapports Excel, PDF et Word.
               </p>
 
-              {error && (
-                <div className="mt-4 p-3 rounded-lg border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/40 text-sm text-red-700 dark:text-red-300">
-                  {error}
+              {errorDetail && (
+                <div className="mt-4 p-3 rounded-lg border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/40 text-sm text-red-700 dark:text-red-300 space-y-1.5">
+                  <p>{errorDetail.message}</p>
+                  <p className="text-xs font-mono text-red-600/80 dark:text-red-400/80">
+                    Code : {errorDetail.code}
+                  </p>
+                  {errorDetail.canTryRedirect && (
+                    <button
+                      type="button"
+                      onClick={() => void handleRedirectSignIn()}
+                      disabled={loading}
+                      className="pt-1 text-xs font-medium text-red-800 dark:text-red-200 underline underline-offset-2 hover:opacity-80 disabled:opacity-50"
+                    >
+                      Essayer la connexion par redirection
+                    </button>
+                  )}
                 </div>
               )}
 
